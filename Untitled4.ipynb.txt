@@ -1,0 +1,1073 @@
+{
+  "nbformat": 4,
+  "nbformat_minor": 0,
+  "metadata": {
+    "colab": {
+      "provenance": []
+    },
+    "kernelspec": {
+      "name": "python3",
+      "display_name": "Python 3"
+    },
+    "language_info": {
+      "name": "python"
+    }
+  },
+  "cells": [
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {
+        "id": "W6HWXqo1QB4R",
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "outputId": "7c6573bf-81cc-4846-b0b9-1c7c86093c87"
+      },
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Bano Qabil AI Assistant\n",
+            "Assignment 02\n",
+            "Starting RAG Project...\n"
+          ]
+        }
+      ],
+      "source": [
+        "print(\"Bano Qabil AI Assistant\")\n",
+        "print(\"Assignment 02\")\n",
+        "print(\"Starting RAG Project...\")"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "!pip install -q google-genai==2.12.1 google-auth==2.49.0 requests==2.32.4 pinecone beautifulsoup4"
+      ],
+      "metadata": {
+        "id": "1GxnMog7Uyol"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from getpass import getpass\n",
+        "\n",
+        "GEMINI_API_KEY = getpass(\"Enter your Gemini API Key: \")\n",
+        "PINECONE_API_KEY = getpass(\"Enter your Pinecone API Key: \")\n",
+        "\n",
+        "from google import genai\n",
+        "from pinecone import Pinecone\n",
+        "\n",
+        "client = genai.Client(api_key=GEMINI_API_KEY)\n",
+        "pc = Pinecone(api_key=PINECONE_API_KEY)\n",
+        "\n",
+        "print(\"Gemini connected!\")\n",
+        "print(\"Pinecone connected!\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "x3fSrk8cU4Sa",
+        "outputId": "8e14ad63-1adb-41ff-9c0e-953282ff0f72"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Enter your Gemini API Key: ··········\n",
+            "Enter your Pinecone API Key: ··········\n",
+            "Gemini connected!\n",
+            "Pinecone connected!\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import requests\n",
+        "from bs4 import BeautifulSoup\n",
+        "\n",
+        "print(\"Libraries imported successfully!\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "5boK4szBWw68",
+        "outputId": "5fb5a3df-e803-44a1-8b4e-52aa6221a2c7"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Libraries imported successfully!\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "BASE_URL = \"https://banoqabil.pk\"\n",
+        "\n",
+        "response = requests.get(\n",
+        "    BASE_URL,\n",
+        "    headers={\"User-Agent\": \"Mozilla/5.0\"},\n",
+        "    timeout=30\n",
+        ")\n",
+        "\n",
+        "response.raise_for_status()\n",
+        "\n",
+        "soup = BeautifulSoup(response.text, \"html.parser\")\n",
+        "\n",
+        "print(\"Website connected successfully!\")\n",
+        "print(\"Page title:\", soup.title.get_text(strip=True) if soup.title else \"No title\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "AGRCZfZZWz3h",
+        "outputId": "ed8e84ba-e349-4090-c54a-5d62d1e77c80"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Website connected successfully!\n",
+            "Page title: Bano Qabil - Free IT Training Program\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from urllib.parse import urljoin, urlparse, urldefrag\n",
+        "import time\n",
+        "\n",
+        "visited_urls = set()\n",
+        "pages_data = []\n",
+        "\n",
+        "def scrape_page(url):\n",
+        "    try:\n",
+        "        r = requests.get(\n",
+        "            url,\n",
+        "            headers={\"User-Agent\": \"Mozilla/5.0\"},\n",
+        "            timeout=20\n",
+        "        )\n",
+        "        r.raise_for_status()\n",
+        "\n",
+        "        page = BeautifulSoup(r.text, \"html.parser\")\n",
+        "\n",
+        "        for tag in page([\"script\", \"style\", \"nav\", \"footer\", \"header\"]):\n",
+        "            tag.decompose()\n",
+        "\n",
+        "        text = page.get_text(separator=\" \", strip=True)\n",
+        "\n",
+        "        if len(text) > 100:\n",
+        "            pages_data.append({\n",
+        "                \"url\": url,\n",
+        "                \"text\": text\n",
+        "            })\n",
+        "\n",
+        "        return page\n",
+        "\n",
+        "    except Exception as e:\n",
+        "        print(\"Page skipped:\", url, str(e))\n",
+        "        return None\n",
+        "\n",
+        "\n",
+        "homepage = scrape_page(BASE_URL)\n",
+        "\n",
+        "if homepage:\n",
+        "    for link in homepage.find_all(\"a\", href=True):\n",
+        "        full_url = urldefrag(urljoin(BASE_URL, link[\"href\"]))[0]\n",
+        "        parsed = urlparse(full_url)\n",
+        "\n",
+        "        if (\n",
+        "            parsed.netloc == urlparse(BASE_URL).netloc\n",
+        "            and parsed.scheme in [\"http\", \"https\"]\n",
+        "            and full_url not in visited_urls\n",
+        "        ):\n",
+        "            visited_urls.add(full_url)\n",
+        "\n",
+        "        if len(visited_urls) >= 20:\n",
+        "            break\n",
+        "\n",
+        "for url in list(visited_urls):\n",
+        "    scrape_page(url)\n",
+        "    time.sleep(0.5)\n",
+        "\n",
+        "print(\"Total pages collected:\", len(pages_data))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "VVbRYbG6W-i8",
+        "outputId": "1165b27a-76b0-444e-f435-6daae03c2611"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Total pages collected: 3\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "for i, page in enumerate(pages_data, 1):\n",
+        "    print(f\"\\nPage {i}:\")\n",
+        "    print(\"URL:\", page[\"url\"])\n",
+        "    print(\"Text length:\", len(page[\"text\"]))\n",
+        "    print(\"Preview:\", page[\"text\"][:200])\n",
+        "    print(\"-\" * 50)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "X_LUm7xnXVaG",
+        "outputId": "a81b2c89-08db-4609-94bb-d65d488046e7"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "\n",
+            "Page 1:\n",
+            "URL: https://banoqabil.pk\n",
+            "Text length: 5259\n",
+            "Preview: Bano Qabil - Free IT Training Program Start Your Journey Today Join thousands learning tech skills for free Register Now Our Impact in Numbers Transforming Lives Through Education Join thousands who h\n",
+            "--------------------------------------------------\n",
+            "\n",
+            "Page 2:\n",
+            "URL: https://banoqabil.pk/news\n",
+            "Text length: 2080\n",
+            "Preview: News & Announcements - Bano Qabil | Bano Qabil Latest Updates News & Announcements Stay Informed. Stay Connected. Stay Inspired. Discover the latest developments, achievements, and milestones from Ban\n",
+            "--------------------------------------------------\n",
+            "\n",
+            "Page 3:\n",
+            "URL: https://banoqabil.pk/about\n",
+            "Text length: 4890\n",
+            "Preview: About Us - Bano Qabil | Bano Qabil Alkhidmat Foundation Pakistan Initiative About Bano Qabil Empowering Pakistani Youth Through Education Pakistan's largest free IT training initiative, transforming l\n",
+            "--------------------------------------------------\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "extra_urls = [\n",
+        "    \"https://banoqabil.pk/courses\",\n",
+        "    \"https://banoqabil.pk/faq\",\n",
+        "    \"https://banoqabil.pk/students\",\n",
+        "    \"https://banoqabil.pk/contact\"\n",
+        "]\n",
+        "\n",
+        "existing_urls = {page[\"url\"] for page in pages_data}\n",
+        "\n",
+        "for url in extra_urls:\n",
+        "    if url not in existing_urls:\n",
+        "        page = scrape_page(url)\n",
+        "\n",
+        "        if page:\n",
+        "            print(\"Collected:\", url)\n",
+        "\n",
+        "        time.sleep(1)\n",
+        "\n",
+        "print(\"\\nTotal pages collected:\", len(pages_data))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "3QlsDvISXbpr",
+        "outputId": "7227b0fb-11fb-4467-fd01-a4347eff63ef"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Collected: https://banoqabil.pk/courses\n",
+            "Collected: https://banoqabil.pk/faq\n",
+            "Collected: https://banoqabil.pk/students\n",
+            "Page skipped: https://banoqabil.pk/contact 404 Client Error: Not Found for url: https://banoqabil.pk/contact\n",
+            "\n",
+            "Total pages collected: 6\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "for page in pages_data:\n",
+        "    print(page[\"url\"], \"—\", len(page[\"text\"]), \"characters\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "rKR9usZZXgZv",
+        "outputId": "7cf9461f-dd43-4dba-aed0-33f7793c8cd8"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "https://banoqabil.pk — 5259 characters\n",
+            "https://banoqabil.pk/news — 2080 characters\n",
+            "https://banoqabil.pk/about — 4890 characters\n",
+            "https://banoqabil.pk/courses — 5411 characters\n",
+            "https://banoqabil.pk/faq — 1611 characters\n",
+            "https://banoqabil.pk/students — 1146 characters\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "chunks = []\n",
+        "\n",
+        "chunk_size = 180\n",
+        "overlap = 30\n",
+        "\n",
+        "for page in pages_data:\n",
+        "    words = page[\"text\"].split()\n",
+        "\n",
+        "    for i in range(0, len(words), chunk_size - overlap):\n",
+        "        chunk = \" \".join(words[i:i + chunk_size])\n",
+        "\n",
+        "        if len(chunk.strip()) > 50:\n",
+        "            chunks.append({\n",
+        "                \"text\": chunk,\n",
+        "                \"source\": page[\"url\"]\n",
+        "            })\n",
+        "\n",
+        "print(\"Total pages:\", len(pages_data))\n",
+        "print(\"Total chunks created:\", len(chunks))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "snbsKfb_XoK4",
+        "outputId": "3e5a97eb-f25f-4186-a311-cab2c5a4d78e"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Total pages: 6\n",
+            "Total chunks created: 22\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "print(\"First chunk:\")\n",
+        "print(chunks[0][\"text\"][:500])"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "TbrGFhk7Xrso",
+        "outputId": "9f2f8e19-0f82-4195-95ba-5b1a6fc5f90a"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "First chunk:\n",
+            "Bano Qabil - Free IT Training Program Start Your Journey Today Join thousands learning tech skills for free Register Now Our Impact in Numbers Transforming Lives Through Education Join thousands who have already started their journey to success 75,000 + Students Trained 50 + Active Facilities 0 6 Incubation Centres 29 High Tech Courses 100 K+ Registered Tech Employee Our Services What We Offer Comprehensive solutions to transform you from a learner to a professional 01 Advanced IT Training Maste\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from google import genai\n",
+        "from google.genai import types\n",
+        "\n",
+        "embedding_model = \"gemini-embedding-001\"\n",
+        "embedding_dim = 768\n",
+        "\n",
+        "def create_embedding(text, task_type=\"RETRIEVAL_DOCUMENT\"):\n",
+        "    result = client.models.embed_content(\n",
+        "        model=embedding_model,\n",
+        "        contents=text,\n",
+        "        config=types.EmbedContentConfig(\n",
+        "            output_dimensionality=embedding_dim,\n",
+        "            task_type=task_type\n",
+        "        )\n",
+        "    )\n",
+        "\n",
+        "    return result.embeddings[0].values\n",
+        "\n",
+        "test_embedding = create_embedding(chunks[0][\"text\"])\n",
+        "\n",
+        "print(\"Embedding created successfully!\")\n",
+        "print(\"Embedding dimensions:\", len(test_embedding))\n",
+        "print(\"First 5 values:\", test_embedding[:5])"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "XrWSm-I6XzVC",
+        "outputId": "bf0ff7ae-a83d-46f3-bf9d-5b02a6f7fef9"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Embedding created successfully!\n",
+            "Embedding dimensions: 768\n",
+            "First 5 values: [-0.006172714, 0.01582993, 0.009908003, -0.03486671, 0.013707084]\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import time\n",
+        "\n",
+        "for i, chunk in enumerate(chunks):\n",
+        "\n",
+        "    chunk[\"embedding\"] = create_embedding(chunk[\"text\"])\n",
+        "\n",
+        "    print(f\"Embedding created: {i+1}/{len(chunks)}\")\n",
+        "\n",
+        "print(\"\\nAll embeddings generated successfully!\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "whs7J4R4X2ub",
+        "outputId": "c53fd929-8a56-4bbe-a2ba-7f940dca1c19"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Embedding created: 1/22\n",
+            "Embedding created: 2/22\n",
+            "Embedding created: 3/22\n",
+            "Embedding created: 4/22\n",
+            "Embedding created: 5/22\n",
+            "Embedding created: 6/22\n",
+            "Embedding created: 7/22\n",
+            "Embedding created: 8/22\n",
+            "Embedding created: 9/22\n",
+            "Embedding created: 10/22\n",
+            "Embedding created: 11/22\n",
+            "Embedding created: 12/22\n",
+            "Embedding created: 13/22\n",
+            "Embedding created: 14/22\n",
+            "Embedding created: 15/22\n",
+            "Embedding created: 16/22\n",
+            "Embedding created: 17/22\n",
+            "Embedding created: 18/22\n",
+            "Embedding created: 19/22\n",
+            "Embedding created: 20/22\n",
+            "Embedding created: 21/22\n",
+            "Embedding created: 22/22\n",
+            "\n",
+            "All embeddings generated successfully!\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from pinecone import ServerlessSpec\n",
+        "\n",
+        "INDEX_NAME = \"bano-qabil-rag-02\"\n",
+        "\n",
+        "existing_indexes = pc.list_indexes().names()\n",
+        "\n",
+        "if INDEX_NAME not in existing_indexes:\n",
+        "\n",
+        "    pc.create_index(\n",
+        "        name=INDEX_NAME,\n",
+        "        dimension=embedding_dim,\n",
+        "        metric=\"cosine\",\n",
+        "        spec=ServerlessSpec(\n",
+        "            cloud=\"aws\",\n",
+        "            region=\"us-east-1\"\n",
+        "        )\n",
+        "    )\n",
+        "\n",
+        "    print(\"Pinecone index created!\")\n",
+        "\n",
+        "else:\n",
+        "    print(\"Pinecone index already exists!\")\n",
+        "\n",
+        "index = pc.Index(INDEX_NAME)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "XM3l1aw6X8R0",
+        "outputId": "65f92ad9-b4f2-426b-9d87-846c52e79fb1"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Pinecone index already exists!\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import uuid\n",
+        "\n",
+        "vectors = []\n",
+        "\n",
+        "for i, chunk in enumerate(chunks):\n",
+        "\n",
+        "    vectors.append({\n",
+        "        \"id\": str(uuid.uuid4()),\n",
+        "        \"values\": chunk[\"embedding\"],\n",
+        "        \"metadata\": {\n",
+        "            \"text\": chunk[\"text\"],\n",
+        "            \"source\": chunk[\"source\"]\n",
+        "        }\n",
+        "    })\n",
+        "\n",
+        "for i in range(0, len(vectors), 50):\n",
+        "\n",
+        "    index.upsert(\n",
+        "        vectors=vectors[i:i+50]\n",
+        "    )\n",
+        "\n",
+        "print(\"All vectors uploaded successfully!\")\n",
+        "print(\"Total vectors:\", len(vectors))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "xrWfrFQ-YCNS",
+        "outputId": "0b5c136c-952f-4aaa-a1b2-b86cf2f34f19"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "All vectors uploaded successfully!\n",
+            "Total vectors: 22\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "import time\n",
+        "\n",
+        "time.sleep(3)\n",
+        "\n",
+        "stats = index.describe_index_stats()\n",
+        "\n",
+        "print(\"Pinecone Index Statistics:\")\n",
+        "print(stats)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "iMJOPr6_YGX5",
+        "outputId": "a9c43aca-2775-492f-8d24-eeab939c3eb7"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Pinecone Index Statistics:\n",
+            "DescribeIndexStatsResponse(dimension=768, total_vector_count=44, metric='cosine', namespaces=1)\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "def search_bano_qabil(question, top_k=3):\n",
+        "\n",
+        "    question_embedding = create_embedding(\n",
+        "        question,\n",
+        "        task_type=\"RETRIEVAL_QUERY\"\n",
+        "    )\n",
+        "\n",
+        "    results = index.query(\n",
+        "        vector=question_embedding,\n",
+        "        top_k=top_k,\n",
+        "        include_metadata=True\n",
+        "    )\n",
+        "\n",
+        "    return results.matches\n",
+        "\n",
+        "\n",
+        "question = \"What courses does Bano Qabil offer?\"\n",
+        "\n",
+        "matches = search_bano_qabil(question)\n",
+        "\n",
+        "for match in matches:\n",
+        "\n",
+        "    print(\"Score:\", match.score)\n",
+        "    print(\"Information:\", match.metadata[\"text\"][:300])\n",
+        "    print(\"Source:\", match.metadata[\"source\"])\n",
+        "    print(\"-\" * 50)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "QeE7MZ2BYOrr",
+        "outputId": "cd7a9dfc-6449-47f2-d239-ef1c99967139"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Score: 0.775763094\n",
+            "Information: Bano Qabil - Free IT Training Program Start Your Journey Today Join thousands learning tech skills for free Register Now Our Impact in Numbers Transforming Lives Through Education Join thousands who have already started their journey to success 75,000 + Students Trained 50 + Active Facilities 0 6 In\n",
+            "Source: https://banoqabil.pk\n",
+            "--------------------------------------------------\n",
+            "Score: 0.774534166\n",
+            "Information: Bano Qabil - Free IT Training Program Start Your Journey Today Join thousands learning tech skills for free Register Now Our Impact in Numbers Transforming Lives Through Education Join thousands who have already started their journey to success 75,000 + Students Trained 50 + Active Facilities 0 6 In\n",
+            "Source: https://banoqabil.pk\n",
+            "--------------------------------------------------\n",
+            "Score: 0.774436593\n",
+            "Information: Course - Facebook, Instagram Marketing, Content Strategy & Analytics Incharge: Haris Alam Duration: 2 months View Details E-Commerce 3 Course s Available E-Commerce Development Mastery Build Online Stores with Shopify, WordPress & WooCommerce - Complete E-Commerce Course Incharge: Ammad Alam Duratio\n",
+            "Source: https://banoqabil.pk/courses\n",
+            "--------------------------------------------------\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "\n",
+        "def ask_bano_qabil(question):\n",
+        "\n",
+        "    matches = search_bano_qabil(question, top_k=3)\n",
+        "\n",
+        "    if not matches:\n",
+        "        return (\n",
+        "            \"I could not find this information on the Bano Qabil website.\",\n",
+        "            []\n",
+        "        )\n",
+        "\n",
+        "    context = \"\\n\\n\".join(\n",
+        "        [match.metadata[\"text\"] for match in matches]\n",
+        "    )\n",
+        "\n",
+        "    sources = list(set(\n",
+        "        [match.metadata[\"source\"] for match in matches]\n",
+        "    ))\n",
+        "\n",
+        "    prompt = f\"\"\"\n",
+        "You are a helpful Bano Qabil AI Assistant.\n",
+        "\n",
+        "Answer the user's question using ONLY the provided context.\n",
+        "\n",
+        "IMPORTANT RULES:\n",
+        "1. Never invent information.\n",
+        "2. Never provide unsupported claims.\n",
+        "3. If information is missing, clearly say:\n",
+        "   \"I could not find this information on the Bano Qabil website.\"\n",
+        "4. Always provide a complete and meaningful answer.\n",
+        "5. When asked about courses, list the available course names.\n",
+        "6. Use bullet points for lists.\n",
+        "7. Do not return an empty answer.\n",
+        "\n",
+        "CONTEXT:\n",
+        "{context}\n",
+        "\n",
+        "QUESTION:\n",
+        "{question}\n",
+        "\n",
+        "ANSWER:\n",
+        "\"\"\"\n",
+        "\n",
+        "    response = groq_client.chat.completions.create(\n",
+        "        model=\"openai/gpt-oss-20b\",\n",
+        "        messages=[\n",
+        "            {\n",
+        "                \"role\": \"system\",\n",
+        "                \"content\": \"You are a factual Bano Qabil AI assistant. Follow the provided context strictly.\"\n",
+        "            },\n",
+        "            {\n",
+        "                \"role\": \"user\",\n",
+        "                \"content\": prompt\n",
+        "            }\n",
+        "        ],\n",
+        "        max_completion_tokens=1000\n",
+        "    )\n",
+        "\n",
+        "    answer = response.choices[0].message.content\n",
+        "\n",
+        "    if not answer or not answer.strip():\n",
+        "        answer = (\n",
+        "            \"I could not generate an answer. Please try again.\"\n",
+        "        )\n",
+        "\n",
+        "    return answer, sources"
+      ],
+      "metadata": {
+        "id": "MHu4rb_gYSmE"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [],
+      "metadata": {
+        "id": "iS8IoNYnfiAX"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "!pip install -q groq"
+      ],
+      "metadata": {
+        "id": "cBe9iFsXayZY"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "from groq import Groq\n",
+        "from getpass import getpass\n",
+        "\n",
+        "GROQ_API_KEY = getpass(\"Enter Groq API Key: \")\n",
+        "\n",
+        "groq_client = Groq(api_key=GROQ_API_KEY)\n",
+        "\n",
+        "print(\"Groq connected successfully!\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "R4fD6H1fa13c",
+        "outputId": "6f996ec3-0218-4ad5-c265-990772c197ff"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "Enter Groq API Key: ··········\n",
+            "Groq connected successfully!\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "answer, sources = ask_bano_qabil(\n",
+        "    \"What is Bano Qabil?\"\n",
+        ")\n",
+        "\n",
+        "print(\"BANO QABIL AI ASSISTANT\")\n",
+        "print(answer)\n",
+        "\n",
+        "print(\"\\nSOURCES:\")\n",
+        "for source in sources:\n",
+        "    print(source)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "8wHbKiM-brQX",
+        "outputId": "c622b62a-20bc-4466-844f-492da1eea573"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "BANO QABIL AI ASSISTANT\n",
+            "**Bano Qabil is a free IT training initiative that transforms learners into tech professionals.**  \n",
+            "Key points:\n",
+            "\n",
+            "- **Free industry‑based IT courses** – 29 high‑tech courses available at no cost.  \n",
+            "- **Training scale** – Over 75,000 students trained and more than 100,000 registered tech employees.  \n",
+            "- **Facilities** – 50+ active training facilities and 6 incubation centres to support hands‑on projects and portfolio building.  \n",
+            "- **Career support** – A dedicated job portal with exclusive openings, freelance opportunities, and career coaching.  \n",
+            "- **Mission** – To bridge the gap between academic theory and practical technical proficiency, helping students launch successful tech careers.\n",
+            "\n",
+            "SOURCES:\n",
+            "https://banoqabil.pk\n",
+            "https://banoqabil.pk/courses\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "test_questions = [\n",
+        "    \"What is Bano Qabil?\",\n",
+        "    \"Which courses are available?\",\n",
+        "    \"How can someone register?\",\n",
+        "    \"Does Bano Qabil guarantee a job to every student?\",\n",
+        "    \"What is the exact salary after completing a course?\",\n",
+        "    \"Who is the founder of Bano Qabil?\"\n",
+        "]\n",
+        "\n",
+        "for question in test_questions:\n",
+        "\n",
+        "    print(\"\\nQUESTION:\", question)\n",
+        "\n",
+        "    answer, sources = ask_bano_qabil(question)\n",
+        "\n",
+        "    print(\"ANSWER:\", answer)\n",
+        "    print(\"SOURCES:\", sources)\n",
+        "\n",
+        "    print(\"=\" * 60)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "BkKEmgfJcRdN",
+        "outputId": "3a3605a7-0ea8-4432-c137-32b3dabb5cbc"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "\n",
+            "QUESTION: What is Bano Qabil?\n",
+            "ANSWER: **Bano Qabil is a free IT training initiative that provides comprehensive support for learners to become professionals in technology.**\n",
+            "\n",
+            "- **Core offerings**\n",
+            "  - *Advanced IT Training*: industry‑aligned curriculum that bridges theory and practice.\n",
+            "  - *Strategic Incubation Centre*: hands‑on project execution to build a high‑impact portfolio.\n",
+            "  - *Dedicated Job Portal*: exclusive job openings, freelance opportunities, and career coaching.\n",
+            "\n",
+            "- **Impact highlights**\n",
+            "  - 75 000 + students trained  \n",
+            "  - 50 + active facilities, 6 incubation centres  \n",
+            "  - 29 high‑tech courses available  \n",
+            "  - 100 000+ registered tech employees\n",
+            "\n",
+            "- **Mission**  \n",
+            "  Transform learners into industry‑ready professionals through free, high‑quality training, incubation, and career‑placement services.\n",
+            "SOURCES: ['https://banoqabil.pk', 'https://banoqabil.pk/courses']\n",
+            "============================================================\n",
+            "\n",
+            "QUESTION: Which courses are available?\n",
+            "ANSWER: - Supercharged with AI Test Generation  \n",
+            "- UI/UX Design with Figma (Wireframing, Prototyping, Design Systems & User‑Centered Design — Enhanced with AI Design Tools)  \n",
+            "- Summer Camp Web Development with AI (Complete Web Development Course – Learn HTML, CSS & JavaScript from Scratch to Build Responsive Websites)  \n",
+            "- Digital Content Creation (Automation‑based content business using only a mobile phone, launch and manage monetized social media channels)  \n",
+            "- Digital Journalism (Mobile Journalism & Content Creation – Video Production, Editing & Social Media Strategy)  \n",
+            "- Digital Marketing (Complete Digital Marketing Course – Social Media, SEO, Google Ads & Freelancing Success)  \n",
+            "- Summer Camp Social Media Management (Social Media Manager Course – Facebook, Instagram Marketing, Content Strategy & Analytics)  \n",
+            "- E‑Commerce Development Mastery (Build Online Stores with Shopify)  \n",
+            "- Frontend Web Development (HTML, CSS, JavaScript, TypeScript & ReactJS – From Basics to Advanced, Built with Modern AI Coding Tools)  \n",
+            "- Game Development with Blender (Design High‑Fidelity 3D Assets – Master Modeling, Sculpting, and Character Animation in Blender)  \n",
+            "- Game Development with Unity (Create Immersive 2D & 3D Games – Master C# Scripting and Advanced Gameplay Systems in Unity)  \n",
+            "- Generative AI (Mastering Transformer Architectures, RAG Systems, Fine‑Tuning & Multi‑Agent Orchestration)  \n",
+            "- Mobile Application Development with Flutter (Dart & Flutter – Build High‑Performance iOS & Android Apps with AI‑Assisted Development)  \n",
+            "- SQA & Test Automation (From Manual Testing to Full Automation with Selenium, Cypress & API Testing – Supercharged with AI Test Generation)\n",
+            "SOURCES: ['https://banoqabil.pk/courses']\n",
+            "============================================================\n",
+            "\n",
+            "QUESTION: How can someone register?\n",
+            "ANSWER: To register for a Bano Qabil course:\n",
+            "\n",
+            "- **Online registration** – Use the Bano Qabil online portal to fill out the application form and submit your details.\n",
+            "- **In‑person registration** – Visit any of the designated centers located across Karachi to register in person.\n",
+            "SOURCES: ['https://banoqabil.pk/news', 'https://banoqabil.pk']\n",
+            "============================================================\n",
+            "\n",
+            "QUESTION: Does Bano Qabil guarantee a job to every student?\n",
+            "ANSWER: I could not find this information on the Bano Qabil website.\n",
+            "SOURCES: ['https://banoqabil.pk/faq', 'https://banoqabil.pk/courses']\n",
+            "============================================================\n",
+            "\n",
+            "QUESTION: What is the exact salary after completing a course?\n",
+            "ANSWER: I could not find this information on the Bano Qabil website.\n",
+            "SOURCES: ['https://banoqabil.pk/courses']\n",
+            "============================================================\n",
+            "\n",
+            "QUESTION: Who is the founder of Bano Qabil?\n",
+            "ANSWER: I could not find this information on the Bano Qabil website.\n",
+            "SOURCES: ['https://banoqabil.pk/about']\n",
+            "============================================================\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "matches = search_bano_qabil(\n",
+        "    \"Which courses are available at Bano Qabil?\",\n",
+        "    top_k=3\n",
+        ")\n",
+        "\n",
+        "for i, match in enumerate(matches):\n",
+        "    print(f\"\\n--- MATCH {i+1} ---\")\n",
+        "    print(\"Score:\", match.score)\n",
+        "    print(\"Source:\", match.metadata[\"source\"])\n",
+        "    print(\"Text:\", match.metadata[\"text\"])"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "_7NFGMsSdgfO",
+        "outputId": "0d7a925c-25a5-4d23-d163-f96ae7e3b879"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "\n",
+            "--- MATCH 1 ---\n",
+            "Score: 0.785671771\n",
+            "Source: https://banoqabil.pk/courses\n",
+            "Text: Course - Facebook, Instagram Marketing, Content Strategy & Analytics Incharge: Haris Alam Duration: 2 months View Details E-Commerce 3 Course s Available E-Commerce Development Mastery Build Online Stores with Shopify, WordPress & WooCommerce - Complete E-Commerce Course Incharge: Ammad Alam Duration: 5 months View Details E-Commerce Marketplace Learn to Sell, Market, and Grow Across Today’s Top E-Commerce Platforms Incharge: Ammad Alam Duration: 5 months View Details Freelancing & Tech Sales Mastery Turn Your Digital Skills into Global Income Incharge: Ammad Alam Duration: 5 months View Details Graphics & Video Animation 2 Course s Available Graphic Designing Learn Graphic Design - Master Adobe Illustrator & Photoshop for Professional Branding Incharge: Haris Alam Duration: 5 months View Details Video Editing & Animations Professional Video Editing Course - Master Adobe Premiere Pro & After Effects for Motion Graphics Incharge: Haris Alam Duration: 5 months View Details Ready to Start Your Learning Journey? Join thousands of students who have transformed their careers with Bano Qabil. Get started today! Get in Touch Learn More Ask a Question\n",
+            "\n",
+            "--- MATCH 2 ---\n",
+            "Score: 0.785618365\n",
+            "Source: https://banoqabil.pk/courses\n",
+            "Text: Course - Facebook, Instagram Marketing, Content Strategy & Analytics Incharge: Haris Alam Duration: 2 months View Details E-Commerce 3 Course s Available E-Commerce Development Mastery Build Online Stores with Shopify, WordPress & WooCommerce - Complete E-Commerce Course Incharge: Ammad Alam Duration: 5 months View Details E-Commerce Marketplace Learn to Sell, Market, and Grow Across Today’s Top E-Commerce Platforms Incharge: Ammad Alam Duration: 5 months View Details Freelancing & Tech Sales Mastery Turn Your Digital Skills into Global Income Incharge: Ammad Alam Duration: 5 months View Details Graphics & Video Animation 2 Course s Available Graphic Designing Learn Graphic Design - Master Adobe Illustrator & Photoshop for Professional Branding Incharge: Haris Alam Duration: 5 months View Details Video Editing & Animations Professional Video Editing Course - Master Adobe Premiere Pro & After Effects for Motion Graphics Incharge: Haris Alam Duration: 5 months View Details Ready to Start Your Learning Journey? Join thousands of students who have transformed their careers with Bano Qabil. Get started today! Get in Touch Learn More Ask a Question\n",
+            "\n",
+            "--- MATCH 3 ---\n",
+            "Score: 0.780537367\n",
+            "Source: https://banoqabil.pk/courses\n",
+            "Text: IT & Technology Courses in Pakistan - Bano Qabil 2025 | Bano Qabil 26 Professional Courses IT & Technology Courses in Pakistan Master In-Demand Skills with Expert Instructors Transform your career with our comprehensive range of professional courses. Master in-demand skills in Web Development, Cyber Security, Python, AI, Digital Marketing, and more with expert instructors. All Categories E-Commerce E-Marketing Graphics & Video Animation Programming & Software Development Programming & Software Development 17 Course s Available Summer Camp AI for Everyone Complete AI Course for Beginners - Understand and Master Generative AI Tools Incharge: Muzammil Bilwani Duration: 2 months View Details Backend Development with Node.js Node.js, Express.js, MongoDB & REST APIs — Building Production Servers the AI-Assisted Way Incharge: Muzammil Bilwani Duration: 5 months View Details CIT & Programming Foundations From Basic Tech Awareness to Programming Mastery — Built for the AI Era Incharge: Muzammil Bilwani Duration: 5 months View Details Summer Camp Computer Information and Technology Master Essential IT Skills - Google Sheets, Excel, Programming Logic, Prompt Engineering & Git Incharge: Muzammil Bilwani Duration: 2 months View Details Cyber Security\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "answer, sources = ask_bano_qabil(\n",
+        "    \"List all available courses at Bano Qabil.\"\n",
+        ")\n",
+        "\n",
+        "print(\"BANO QABIL AI ASSISTANT\")\n",
+        "print(answer)\n",
+        "\n",
+        "print(\"\\nSOURCES:\")\n",
+        "for source in sources:\n",
+        "    print(source)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "YbKNzdKDfqdY",
+        "outputId": "f6d8efbb-83ef-4d04-f997-b06d6e07d894"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "BANO QABIL AI ASSISTANT\n",
+            "- AI for Everyone Complete AI Course for Beginners – Understand and Master Generative AI Tools  \n",
+            "- Backend Development with Node.js: Node.js, Express.js, MongoDB & REST APIs – Building Production Servers the AI‑Assisted Way  \n",
+            "- CIT & Programming Foundations – From Basic Tech Awareness to Programming Mastery, Built for the AI Era  \n",
+            "- Summer Camp Computer Information and Technology – Master Essential IT Skills: Google Sheets, Excel, Programming Logic, Prompt Engineering & Git  \n",
+            "- Cyber Security  \n",
+            "\n",
+            "- E‑Commerce Development Mastery – Build Online Stores with Shopify, WordPress & WooCommerce (Complete E‑Commerce Course)  \n",
+            "- E‑Commerce Marketplace – Learn to Sell, Market, and Grow Across Today’s Top E‑Commerce Platforms  \n",
+            "\n",
+            "- Freelancing & Tech Sales Mastery – Turn Your Digital Skills into Global Income  \n",
+            "\n",
+            "- Graphic Designing – Master Adobe Illustrator & Photoshop for Professional Branding  \n",
+            "- Video Editing & Animations – Master Adobe Premiere Pro & After Effects for Motion Graphics  \n",
+            "\n",
+            "- Facebook, Instagram\n",
+            "\n",
+            "SOURCES:\n",
+            "https://banoqabil.pk/courses\n"
+          ]
+        }
+      ]
+    }
+  ]
+}
